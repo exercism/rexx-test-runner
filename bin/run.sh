@@ -28,7 +28,7 @@ syntax_check_slug() {
     local slug_code_lines=$(sed -r ':a; s%(.*)/\*.*\*/%\1%; ta; /\/\*/ !b; N; ba' ${slug}.rexx | sed -r '/^\s*$/d' | wc -l)
     if [ $slug_code_lines -lt 1 ] ; then
         message='Empty solution file may not be submitted'
-        jq -n --arg message "${message}" '{version: 3, status: "error", message: $message}' > ${results_file}
+        emit_results ${results_file} "${message}"
         return 1
     fi
     # Check that functions invoked in the test harness exist in the exercise file
@@ -36,14 +36,14 @@ syntax_check_slug() {
     while read func ; do
         if ! grep -q "${func}\s*:" ${slug}.rexx ; then
             message="Function ${func} does not exist in exercise file"
-            jq -n --arg message "${message}" '{version: 3, status: "error", message: $message}' > ${results_file}
+            emit_results ${results_file} "${message}"
             return 1
         fi
     done < tmpfile
     # Check for a complete, executable test harness
     if grep -q "context('Checking the FUNCNAME function')" ${slug}-check.rexx ; then
         message='Incomplete test harness detected'
-        jq -n --arg message "${message}" '{version: 3, status: "error", message: $message}' > ${results_file}
+        emit_results ${results_file} "${message}"
         return 1
     fi
     # Extract test preamble (options, variables, etc.)
@@ -71,12 +71,10 @@ syntax_check_slug() {
             cat bad_output >> output_file
             echo 'Context:' >> output_file
             cat -n bad_file.rexx >> output_file
-            # NOTE: Since using jq to generate JSON from text, no
-            #  need to escape double quotes, or replace newlines
-            ##  sed -i 's/"/\\"/g' output_file
-            ##  message=$(awk '{printf "%s\\n", $0}' output_file)
-            message=$(cat output_file)
-            jq -n --arg message "${message}" '{version: 3, status: "error", message: $message}' > ${results_file}
+            # Prettify message
+            sed -i 's/"/\\"/g' output_file
+            message=$(awk '{printf "%s\\n", $0}' output_file)
+            emit_results ${results_file} "${message}"
             # Cleanup temporary files
             rm -f bad_file.rexx bad_output output_file ${slug}-vars.rexx 2>&1 >/dev/null
             # Ensure failing code returned
@@ -86,6 +84,21 @@ syntax_check_slug() {
 
     # Cleanup temporary files
     rm -f ${slug}-vars.rexx tmpfile 2>&1 >/dev/null
+}
+
+# Emits the results of critically failing test attempts as JSON output.
+# These attempts are where the unit tests are not executed because of major
+#  problems. The unit test suite will otherwise generate test results.
+emit_results() {
+    local results_file="$1"
+    local message="$2"
+
+    # Hard coded JSON output (to be fixed)
+    echo '{' > ${results_file}
+    echo '  "features": { "tests": ["results_per_test", "task_ids"] },' >> ${results_file}
+    echo '  "status": "error",' >> ${results_file}
+    echo '  "message":' '"' "${message}" '"' >> ${results_file}
+    echo '}' >> ${results_file}
 }
 
 # Solution directory is copied to a build directory where:

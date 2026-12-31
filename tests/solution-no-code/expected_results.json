@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "features": { "tests": ["results_per_test", "task_ids"] },
   "status": "error",
-  "message": "Empty solution file may not be submitted"
+  "message": " Empty solution file may not be submitted "
 }
